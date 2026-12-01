@@ -186,5 +186,51 @@ exception when others then
   raise notice 'ok: no acepta artículos de otra casa';
 end $$;
 
+-- 14. (0006) Calendario
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+insert into events (household_id, kind, title, start_date, repeat, amount) values (:'hh', 'pago', 'Arriendo', '2026-12-05', 'mensual', 1200000) returning id as ev \gset
+insert into events (household_id, kind, title, start_date, private) values (:'hh', 'pago', 'Tarjeta de Alex', '2026-12-10', true);
+insert into event_done (household_id, event_id, occurrence, amount) values (:'hh', :'ev', '2026-12-05', 1200000);
+set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+select pg_temp.check((select count(*) from events where household_id = :'hh') = 1, 'Mariana ve los pagos de la casa pero no los privados de Alex');
+select pg_temp.check((select count(*) from event_done where event_id = :'ev') = 1, 'Mariana ve que el arriendo ya se pagó');
+do $$ begin
+  insert into event_done (household_id, event_id, occurrence) values (current_setting('test.hh')::uuid,
+    (select id from events where title = 'Arriendo'), '2026-12-05');
+  raise exception 'FALLA: marcó dos veces la misma fecha';
+exception when unique_violation then raise notice 'ok: una repetición se marca una sola vez';
+end $$;
+set request.jwt.claim.sub = '33333333-3333-3333-3333-333333333333';
+select pg_temp.check((select count(*) from events) = 0, 'alguien de afuera no ve el calendario');
+
+-- 15. (0006) Registro automático
+set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+select pg_temp.check((select count(*) from house_log where household_id = :'hh2' and kind = 'mercado') >= 1, 'el mercado guardado queda en el registro');
+update items set running_low = true where household_id = :'hh2' and name = 'Arroz';
+select pg_temp.check(exists (select 1 from house_log where household_id = :'hh2' and kind = 'acabando' and text like 'Arroz%'), '"se está acabando" queda en el registro');
+select id as huevo2 from items where household_id = :'hh2' and name = 'Huevos' \gset
+insert into stock_movements (household_id, item_id, delta, reason) select :'hh2', :'huevo2', -qty, 'consumo' from stock where item_id = :'huevo2';
+select pg_temp.check(exists (select 1 from house_log where household_id = :'hh2' and kind = 'agotado' and text = 'Huevos se agotó'), 'el producto agotado queda en el registro');
+select prepare_custom(:'hh2', '2026-12-01', 'almuerzo', 'Arroz con pollo', '[]'::jsonb) as log6 \gset
+select pg_temp.check(exists (select 1 from house_log where ref_id = :'log6'), 'lo preparado queda en el registro');
+select undo_meal(:'log6');
+select pg_temp.check(not exists (select 1 from house_log where ref_id = :'log6'), 'deshacer lo preparado lo quita del registro');
+
+-- 16. (0006) Enlace de Google Calendar
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+insert into events (household_id, kind, title, start_date, repeat) values (:'hh', 'pago', 'Luz', '2027-01-31', 'mensual');
+select ics_token(:'hh') as tok \gset
+select pg_temp.check(ics_token(:'hh') = :'tok', 'el enlace no cambia si no se pide');
+select pg_temp.check((select count(*) from ics_items(:'tok') where title like 'Pagar: Tarjeta de Alex%') > 0, 'el enlace de Alex trae sus pagos privados');
+select pg_temp.check(exists (select 1 from ics_items(:'tok') where title like 'Pagar: Luz%' and day = '2027-02-28'), 'mensual del 31 cae el 28 de febrero');
+select pg_temp.check(not exists (select 1 from ics_items(:'tok') where title like 'Pagar: Arriendo%' and day = '2026-12-05'), 'lo ya pagado no genera alerta');
+select pg_temp.check(exists (select 1 from ics_items(:'tok') where title = 'Pagar: Arriendo ($1.200.000)' and day = '2027-01-05'), 'el título lleva el valor');
+set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+select ics_token(:'hh') as tokm \gset
+select pg_temp.check(not exists (select 1 from ics_items(:'tokm') where title like '%Tarjeta de Alex%'), 'el enlace de Mariana no trae lo privado de Alex');
+select pg_temp.check((select count(*) from ics_tokens) = 1, 'cada quien solo ve su propio enlace');
+select pg_temp.check(ics_token(:'hh', true) <> :'tokm', 'el enlace se puede cambiar');
+select pg_temp.check(not exists (select 1 from ics_items(:'tokm')), 'el enlace viejo deja de funcionar');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS DE BASE DE DATOS PASARON'

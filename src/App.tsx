@@ -13,6 +13,7 @@ import { Consejos } from "./views/Consejos";
 import { Articulos } from "./views/Articulos";
 import { Dinero } from "./views/Dinero";
 import { Hoy } from "./views/Hoy";
+import { Calendario } from "./views/Calendario";
 import { Home, Pronto } from "./views/Home";
 import { SECTIONS, type Section } from "./lib/sections";
 
@@ -111,7 +112,8 @@ function Shell() {
         )}
         {section === "inicio" && <Home onOpen={(s) => go({ section: s, tab })} />}
         {section === "dinero" && <Dinero onError={setMsg} />}
-        {(section === "casa" || section === "calendario") && <Pronto section={section} />}
+        {section === "calendario" && <Calendario onError={setMsg} />}
+        {section === "casa" && <Pronto />}
         {section === "cocina" && (
           <>
             {tab === "hoy" && <Hoy onError={setMsg} />}

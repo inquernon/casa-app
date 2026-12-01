@@ -169,3 +169,53 @@ export interface MealLog {
   created_by: string | null;
   created_at: string;
 }
+
+export type EventKind = "pago" | "mercado" | "tarea" | "recordatorio";
+export type Repeat = "no" | "semanal" | "quincenal" | "mensual" | "anual";
+export const REPEATS: { id: Repeat; label: string }[] = [
+  { id: "no", label: "No se repite" },
+  { id: "semanal", label: "Cada semana" },
+  { id: "quincenal", label: "Cada 15 días" },
+  { id: "mensual", label: "Cada mes" },
+  { id: "anual", label: "Cada año" },
+];
+
+export interface CalEvent {
+  id: string;
+  household_id: string;
+  kind: EventKind;
+  title: string;
+  start_date: string;
+  repeat: Repeat;
+  until_date: string | null;
+  amount: number | null;
+  amount_fixed: boolean;
+  category: string;
+  assignee: string | null;
+  private: boolean;
+  note: string;
+  active: boolean;
+  created_by: string;
+  created_at: string;
+}
+
+export interface EventDone {
+  id: string;
+  household_id: string;
+  event_id: string;
+  occurrence: string;
+  done_by: string | null;
+  done_on: string;
+  amount: number | null;
+  money_tx_id: string | null;
+}
+
+export interface HouseLog {
+  id: string;
+  household_id: string;
+  log_date: string;
+  kind: "mercado" | "acabando" | "agotado" | "preparacion";
+  text: string;
+  ref_id: string | null;
+  created_at: string;
+}

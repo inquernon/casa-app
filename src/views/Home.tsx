@@ -18,27 +18,19 @@ export function Home({ onOpen }: { onOpen: (s: Section) => void }) {
   );
 }
 
-const PLANNED: Record<"casa" | "calendario", string[]> = {
-  calendario: [
-    "Pagos que se repiten cada mes, con el día de vencimiento y el valor.",
-    "Avisos en el celular (Android y iPhone).",
-    "Sincronización con Google Calendar.",
-    "Registro automático: mercado guardado, producto agotado o por acabarse, comida preparada.",
-  ],
-  casa: [
-    "Focos y cámara VTA+.",
-    "Lavadora con SmartThings.",
-    "Enchufes y demás equipos que hoy maneja Alexa.",
-    "Requiere Home Assistant en un equipo siempre encendido.",
-  ],
-};
+const PLANNED = [
+  "Focos y cámara VTA+.",
+  "Lavadora con SmartThings.",
+  "Enchufes y demás equipos que hoy maneja Alexa.",
+  "Requiere Home Assistant en un equipo siempre encendido.",
+];
 
-export function Pronto({ section }: { section: "casa" | "calendario" }) {
+export function Pronto() {
   return (
     <div className="card">
       <h2>En construcción</h2>
       <p className="muted small">Esta sección viene después. Lo que va a tener:</p>
-      <ul className="small">{PLANNED[section].map((p) => <li key={p}>{p}</li>)}</ul>
+      <ul className="small">{PLANNED.map((p) => <li key={p}>{p}</li>)}</ul>
     </div>
   );
 }
