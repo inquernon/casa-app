@@ -10,7 +10,8 @@ ITEMS = {
  'saltinas': (['Tostadas o galletas saltinas'], 'Harina', 'unidad'),  # unidad = paquete
  'pan': (['Pan tajado'], 'Harina', 'unidad'),                       # unidad = paquete
  'avena': (['Avena en hojuelas'], 'Harina', 'g'),
- 'pasta': (['Pasta'], 'Harina', 'g'),
+ 'pasta': (['Pasta larga'], 'Harina', 'g'),
+ 'pasta_corta': (['Pasta corta'], 'Harina', 'g'),
  'papa': (['Papa común'], 'Harina', 'g'),
  'criolla': (['Papa criolla'], 'Harina', 'g'),
  'yuca': (['Yuca'], 'Harina', 'g'),
@@ -63,6 +64,7 @@ P = {
  'pan': (0.1, 0.1),          # 2 tajadas
  'avena': (40, 40),
  'pasta': (55, 55),
+ 'pasta_corta': (55, 55),
  'papa': (150, 150),
  'papa_sopa': (80, 80),
  'criolla': (90, 90),
@@ -162,7 +164,7 @@ aJ2 = rec('Garbanzos guisados con carne molida', 'almuerzo', 35, SOF + 'Garbanzo
 aV2 = rec('Pescado apanado en freidora con patacón', 'almuerzo', 25, 'Filete con huevo y avena molida, 200 °C 10–12 min. Patacón en freidora.',
           [I('pescado'), I('huevo', m=0.5, a=0.5), I('avena', m=10, a=10), I('arroz'), I('verde'), I('aguacate')] + ENS)
 aS2 = rec('Pasta con champiñones y pollo', 'almuerzo', 30, 'Pollo en cubos sofrito con champiñones y un chorrito de leche.',
-          [I('pasta'), I('pechuga'), I('champi'), I('leche', m=30, a=30), I('zanahoria', m=80, a=80)] + ENS)
+          [I('pasta_corta'), I('pechuga'), I('champi'), I('leche', m=30, a=30), I('zanahoria', m=80, a=80)] + ENS)
 
 # --- Cenas
 cL1 = rec('Arepa con champiñones a la mantequilla y papa criolla', 'cena', 20, 'Champiñones salteados en mantequilla. Criolla en freidora 18 min. Mariana: + tomate.',

@@ -232,5 +232,12 @@ select pg_temp.check((select count(*) from ics_tokens) = 1, 'cada quien solo ve 
 select pg_temp.check(ics_token(:'hh', true) <> :'tokm', 'el enlace se puede cambiar');
 select pg_temp.check(not exists (select 1 from ics_items(:'tokm')), 'el enlace viejo deja de funcionar');
 
+-- 17. (0007) Tres pastas
+set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+select pg_temp.check((select count(*) from items where household_id = :'hh2' and name in ('Pasta larga', 'Pasta corta', 'Pasta para sopa')) = 3, 'la casa tiene pasta larga, corta y para sopa');
+select pg_temp.check(not exists (select 1 from items where household_id = :'hh2' and norm_name(name) = 'pasta'), 'ya no queda la pasta general');
+select pg_temp.check((select i.name from recipe_ingredients ri join recipes r on r.id = ri.recipe_id join items i on i.id = ri.item_id
+                      where r.household_id = :'hh2' and r.name = 'Pasta con champiñones y pollo' and i.name like 'Pasta%') = 'Pasta corta', 'la pasta con pollo usa pasta corta');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS DE BASE DE DATOS PASARON'
