@@ -4,8 +4,8 @@
 
 -- Catálogo de referencia
 update public.catalog_defaults
-set name = 'Pasta larga', aliases = '{pasta,espagueti,spaghetti,fideos largos}', buy_qty = 1000,
-    buy_label = '2 paquetes de 500 g'
+set name = 'Pasta larga', aliases = '{pasta,espagueti,spaghetti,fideos largos}', buy_qty = 500,
+    buy_label = '1 paquete de 500 g'
 where name = 'Pasta';
 insert into public.catalog_defaults (name, aliases, grp, unit, buy_qty, buy_label, every_days, place, pocket, note)
 values ('Pasta corta', '{macarrones,tornillos,penne,coditos grandes}', 'Harina', 'g', 500, '1 paquete de 500 g', 30, 'D1', 'mercado', '')
@@ -14,7 +14,7 @@ update public.catalog_defaults set grp = 'Harina' where name = 'Pasta para sopa'
 
 -- Artículos de cada casa
 update public.items
-set name = 'Pasta larga', buy_qty = 1000, buy_label = '2 paquetes de 500 g',
+set name = 'Pasta larga', buy_qty = 500, buy_label = '1 paquete de 500 g',
     note = case when note = '' then 'Espagueti: para la boloñesa' else note end
 where public.norm_name(name) = 'pasta';
 
@@ -49,7 +49,7 @@ language plpgsql security definer set search_path = public as $$
 declare hh uuid;
 begin
   hh := create_household(p_name, p_display_name);
-  update items set name = 'Pasta larga', buy_qty = 1000, buy_label = '2 paquetes de 500 g'
+  update items set name = 'Pasta larga', buy_qty = 500, buy_label = '1 paquete de 500 g'
   where household_id = hh and norm_name(name) = 'pasta';
   perform seed_catalog(hh);
   update items set grp = 'Harina' where household_id = hh and norm_name(name) = 'pasta para sopa';
