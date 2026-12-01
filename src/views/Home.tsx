@@ -1,8 +1,25 @@
+import { useState } from "react";
 import { SECTIONS, type Section } from "../lib/sections";
+import { useData } from "../lib/store";
+import { buildList } from "../lib/listLogic";
+import { getTheme, setTheme, type Theme } from "../lib/theme";
+import { todayCO } from "../lib/util";
 
-/** Menú principal: cuatro secciones en una matriz de 2×2. */
-export function Home({ onOpen }: { onOpen: (s: Section) => void }) {
+/** Menú principal: "Voy a mercar", cuatro secciones en 2×2 y la apariencia. */
+export function Home({ onOpen, onShop }: { onOpen: (s: Section) => void; onShop: () => void }) {
+  const { items, purchases, stock } = useData();
+  const { remaining, pending } = buildList(items, purchases, stock, todayCO());
+  const [theme, setThemeState] = useState<Theme>(getTheme);
+  const pick = (t: Theme) => {
+    setTheme(t);
+    setThemeState(t);
+  };
   return (
+    <>
+    <button className="primary shop" onClick={onShop}>
+      <b>Voy a mercar</b>
+      <span>{remaining} por comprar{pending.length ? ` · ${pending.length} ya en el carrito` : ""}</span>
+    </button>
     <div className="home">
       {SECTIONS.map((s) => (
         <button key={s.id} className="tile-btn" onClick={() => onOpen(s.id)}>
@@ -15,6 +32,15 @@ export function Home({ onOpen }: { onOpen: (s: Section) => void }) {
         </button>
       ))}
     </div>
+    <div className="row spread">
+      <span className="muted small">Apariencia</span>
+      <div className="seg" role="group" aria-label="Apariencia">
+        <button aria-pressed={theme === "sistema"} onClick={() => pick("sistema")}>Automática</button>
+        <button aria-pressed={theme === "claro"} onClick={() => pick("claro")}>Clara</button>
+        <button aria-pressed={theme === "oscuro"} onClick={() => pick("oscuro")}>Oscura</button>
+      </div>
+    </div>
+    </>
   );
 }
 

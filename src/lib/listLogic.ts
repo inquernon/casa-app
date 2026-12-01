@@ -6,7 +6,7 @@ export type DueReason = "marcado" | "acabando" | "agotado" | "toca" | "nunca";
 
 export const REASON_LABEL: Record<DueReason, string> = {
   marcado: "",
-  acabando: "se está acabando",
+  acabando: "agregado o se está acabando",
   agotado: "se acabó en la despensa",
   toca: "ya toca",
   nunca: "sin compras registradas",
@@ -30,6 +30,8 @@ export interface ListState {
   lastBought: (i: Item) => Purchase | null;
   /** Fecha en que vuelve a tocar comprar el artículo */
   nextDue: (i: Item) => string | null;
+  /** Si alguien lo quitó de este mercado: hasta qué fecha */
+  skipped: (i: Item) => string | null;
   /** Lugar de la última compra marcada, para sugerirlo en la siguiente */
   lastPlace: string;
   pendingTotal: number;
@@ -56,9 +58,12 @@ export function buildList(items: Item[], purchases: Purchase[], stock: Map<strin
     return last && i.every_days ? addDays(last.purchased_on, i.every_days) : null;
   };
 
+  const skipped = (i: Item) => (i.skip_until && i.skip_until >= today ? i.skip_until : null);
+
   const reason = (i: Item): DueReason | null => {
     if (pendingByItem.has(i.id)) return "marcado";
     if (i.running_low) return "acabando";
+    if (skipped(i)) return null;
     const last = lastBought(i);
     if (last && Number(last.qty) > 0 && (stock.get(i.id) ?? 0) <= Number(i.min_stock)) return "agotado";
     if (i.every_days == null) return null;
@@ -82,6 +87,7 @@ export function buildList(items: Item[], purchases: Purchase[], stock: Map<strin
     remaining: toBuy.filter((i) => !pendingByItem.has(i.id)).length,
     lastBought,
     nextDue,
+    skipped,
     lastPlace: [...pending].sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.place ?? "",
     pendingTotal: sum(pending),
   };

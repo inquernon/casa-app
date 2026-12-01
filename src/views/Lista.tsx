@@ -3,7 +3,7 @@ import { useData } from "../lib/store";
 import { supabase } from "../lib/supabase";
 import { GROUPS, groupIndex, pocketForGroup, type Item, type Purchase, type Unit } from "../lib/types";
 import { buildList, REASON_LABEL } from "../lib/listLogic";
-import { errorText, fmtDate, fmtQty, money, parseMoney, parseQty, todayCO, unitLabel } from "../lib/util";
+import { addDays, errorText, fmtDate, fmtQty, money, parseMoney, parseQty, todayCO, unitLabel } from "../lib/util";
 import { PlacesDatalist, Sheet, Switch } from "../components/Sheet";
 import { BudgetCard } from "../components/BudgetCard";
 import { MoveSheet } from "../components/MoveSheet";
@@ -21,7 +21,9 @@ export function Lista({ onError }: { onError: (msg: string | null) => void }) {
   const { items, purchases, stock, refresh, household } = useData();
   const [buy, setBuy] = useState<BuyTarget | null>(null);
   const [consume, setConsume] = useState<Item | null>(null);
-  const [extraOpen, setExtraOpen] = useState(false);
+  const [extraOpen, setExtraOpen] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [options, setOptions] = useState<Item | null>(null);
   const [confirmSave, setConfirmSave] = useState(false);
   const [saving, setSaving] = useState(false);
   const [groupBy, setGroupBy] = useState<GroupBy>(() => {
@@ -33,7 +35,7 @@ export function Lista({ onError }: { onError: (msg: string | null) => void }) {
   });
 
   const today = todayCO();
-  const { pending, pendingByItem, extras, toBuy, reason, upToDate, whenOut, remaining, nextDue, lastBought, pendingTotal, lastPlace } =
+  const { pending, pendingByItem, extras, toBuy, reason, upToDate, whenOut, remaining, nextDue, lastBought, pendingTotal, lastPlace, skipped } =
     buildList(items, purchases, stock, today);
 
   function changeGroupBy(g: GroupBy) {
@@ -52,7 +54,7 @@ export function Lista({ onError }: { onError: (msg: string | null) => void }) {
   }
 
   async function setRunningLow(i: Item, on: boolean) {
-    const { error } = await supabase.from("items").update({ running_low: on }).eq("id", i.id);
+    const { error } = await supabase.from("items").update(on ? { running_low: true, skip_until: null, active: true } : { running_low: false }).eq("id", i.id);
     onError(error ? errorText(error) : null);
     await refresh();
   }
@@ -78,7 +80,7 @@ export function Lista({ onError }: { onError: (msg: string | null) => void }) {
     return (
       <div className={`lrow ${pend ? "done" : ""}`} key={i?.id ?? pend?.id}>
         <Switch checked={!!pend} label={`Comprado: ${name}`} onChange={(on) => (on ? i && setBuy({ item: i }) : pend && unmark(pend))} />
-        <button className="info" onClick={() => openBuy(i, pend)}>
+        <button className="info" onClick={() => (i && !pend ? setOptions(i) : openBuy(i, pend))}>
           <span className="name">{name}</span>
           <br />
           <span className="qty">
@@ -102,10 +104,10 @@ export function Lista({ onError }: { onError: (msg: string | null) => void }) {
       <div className="edit-row" key={i.id}>
         <div className="row spread">
           <b>{i.name}</b>
-          <span className="muted small">{next ? `toca el ${fmtDate(next)}` : last ? `última: ${fmtDate(last.purchased_on)}` : "sin compras"}</span>
+          <span className="muted small">{skipped(i) ? `quitado hasta el ${fmtDate(skipped(i)!)}` : next ? `toca el ${fmtDate(next)}` : last ? `última: ${fmtDate(last.purchased_on)}` : "sin compras"}</span>
         </div>
         <div className="row">
-          <button className="link" onClick={() => setRunningLow(i, true)}>Se está acabando</button>
+          <button className="link" onClick={() => setRunningLow(i, true)}>{skipped(i) ? "Volver a la lista" : "Se está acabando"}</button>
           <button className="link" onClick={() => setConsume(i)}>Consumí</button>
           <button className="link" onClick={() => setBuy({ item: i })}>Comprar ya</button>
         </div>
@@ -137,7 +139,7 @@ export function Lista({ onError }: { onError: (msg: string | null) => void }) {
             <button aria-pressed={groupBy === "tienda"} onClick={() => changeGroupBy("tienda")}>Por tienda</button>
             <button aria-pressed={groupBy === "grupo"} onClick={() => changeGroupBy("grupo")}>Por grupo</button>
           </div>
-          <button onClick={() => setExtraOpen(true)}>+ Extra</button>
+          <button className="primary" onClick={() => setAddOpen(true)}>+ Agregar</button>
         </div>
       </div>
 
@@ -182,13 +184,40 @@ export function Lista({ onError }: { onError: (msg: string | null) => void }) {
 
       {buy && <BuySheet target={buy} lastPlace={lastPlace} onClose={() => setBuy(null)} />}
       {consume && <MoveSheet item={consume} mode="consumo" current={stock.get(consume.id) ?? 0} onClose={() => setConsume(null)} />}
-      {extraOpen && (
+      {extraOpen !== null && (
         <ExtraSheet
-          onClose={() => setExtraOpen(false)}
+          initialName={extraOpen}
+          onClose={() => setExtraOpen(null)}
           onNext={(t) => {
-            setExtraOpen(false);
+            setExtraOpen(null);
             setBuy(t);
           }}
+          onError={onError}
+        />
+      )}
+      {addOpen && (
+        <AddSheet
+          inList={new Set(toBuy.map((i) => i.id))}
+          onAdd={async (i) => {
+            await setRunningLow(i, true);
+            setAddOpen(false);
+          }}
+          onNew={(name) => {
+            setAddOpen(false);
+            setExtraOpen(name);
+          }}
+          onClose={() => setAddOpen(false)}
+        />
+      )}
+      {options && (
+        <ItemOptionsSheet
+          item={options}
+          why={reason(options)}
+          onBuy={() => {
+            setBuy({ item: options });
+            setOptions(null);
+          }}
+          onClose={() => setOptions(null)}
           onError={onError}
         />
       )}
@@ -274,12 +303,12 @@ function BuySheet({ target, lastPlace, onClose }: { target: BuyTarget; lastPlace
   );
 }
 
-function ExtraSheet({ onClose, onNext, onError }: { onClose: () => void; onNext: (t: BuyTarget) => void; onError: (m: string | null) => void }) {
+function ExtraSheet({ initialName, onClose, onNext, onError }: { initialName: string; onClose: () => void; onNext: (t: BuyTarget) => void; onError: (m: string | null) => void }) {
   const { household, refresh } = useData();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initialName);
   const [grp, setGrp] = useState("Despensa");
   const [unit, setUnit] = useState<Unit>("unidad");
-  const [keep, setKeep] = useState(false);
+  const [keep, setKeep] = useState(true);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -329,6 +358,83 @@ function ExtraSheet({ onClose, onNext, onError }: { onClose: () => void; onNext:
           <button type="button" onClick={onClose}>Cancelar</button>
         </div>
       </form>
+    </Sheet>
+  );
+}
+
+const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+/** Agregar a la lista: un artículo del catálogo (aunque no le toque) o uno nuevo. */
+function AddSheet({ inList, onAdd, onNew, onClose }: { inList: Set<string>; onAdd: (i: Item) => Promise<void>; onNew: (name: string) => void; onClose: () => void }) {
+  const { items } = useData();
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(false);
+  const found = items
+    .filter((i) => !inList.has(i.id) && (!q.trim() || norm(i.name).includes(norm(q))))
+    .sort((a, b) => Number(b.active) - Number(a.active) || groupIndex(a.grp) - groupIndex(b.grp) || a.name.localeCompare(b.name, "es"))
+    .slice(0, 40);
+  return (
+    <Sheet title="Agregar a la lista" onClose={onClose}>
+      <label>Buscar<input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ej.: huevos, jabón, pasta" /></label>
+      <div className="addlist">
+        {found.map((i) => (
+          <button key={i.id} disabled={busy} onClick={async () => { setBusy(true); await onAdd(i); setBusy(false); }}>
+            <span>{i.name}{!i.active && <span className="muted small"> · pausado</span>}</span>
+            <span className="muted small">{i.buy_label || fmtQty(i.buy_qty, i.unit)}</span>
+          </button>
+        ))}
+        {!found.length && <p className="muted small">No está en el catálogo.</p>}
+      </div>
+      <button onClick={() => onNew(q.trim())}>{q.trim() ? `Crear artículo nuevo: «${q.trim()}»` : "Crear artículo nuevo"}</button>
+    </Sheet>
+  );
+}
+
+/** Opciones de un artículo de la lista: comprarlo, cambiar lo sugerido o quitarlo. */
+function ItemOptionsSheet({ item, why, onBuy, onClose, onError }: {
+  item: Item; why: ReturnType<ReturnType<typeof buildList>["reason"]>; onBuy: () => void; onClose: () => void; onError: (m: string | null) => void;
+}) {
+  const { refresh } = useData();
+  const [label, setLabel] = useState(item.buy_label);
+  const [qty, setQty] = useState(String(item.buy_qty ?? ""));
+  const [place, setPlace] = useState(item.place);
+  const [days, setDays] = useState(item.every_days == null ? "" : String(item.every_days));
+  const [busy, setBusy] = useState(false);
+  const back = addDays(todayCO(), item.every_days ?? 15);
+
+  const run = async (patch: Partial<Item>) => {
+    setBusy(true);
+    const { error } = await supabase.from("items").update(patch).eq("id", item.id);
+    setBusy(false);
+    if (error) return onError(errorText(error));
+    await refresh();
+    onClose();
+  };
+
+  const save = () => {
+    const q = parseQty(qty);
+    const d = days.trim() ? Number(days) : null;
+    if (!Number.isFinite(q) || q < 0) return onError("La cantidad sugerida debe ser un número.");
+    if (d !== null && (!Number.isInteger(d) || d <= 0)) return onError("Cada cuántos días: un número entero, o vacío si es cuando se acabe.");
+    return run({ buy_label: label.trim(), buy_qty: q, place: place.trim(), every_days: d });
+  };
+
+  return (
+    <Sheet title={item.name} onClose={onClose}>
+      {why && why !== "marcado" && <p className="small muted">En la lista porque: {REASON_LABEL[why]}.</p>}
+      <button className="primary" onClick={onBuy}>Marcar comprado</button>
+      <h3>Cambiar lo sugerido</h3>
+      <div className="grid2">
+        <label>Cómo se pide<input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ej.: 1 paquete de 500 g" /></label>
+        <label>Cantidad ({unitLabel(item.unit)})<input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} /></label>
+        <label>Lugar sugerido<input list="places" value={place} onChange={(e) => setPlace(e.target.value)} /></label>
+        <label>Cada cuántos días<input inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} placeholder="Vacío: cuando se acabe" /></label>
+      </div>
+      <button disabled={busy} onClick={save}>Guardar cambios</button>
+      <h3>Quitar</h3>
+      <button disabled={busy} onClick={() => run({ skip_until: back, running_low: false })}>Quitar de este mercado (vuelve el {fmtDate(back)})</button>
+      <button className="danger" disabled={busy} onClick={() => run({ active: false, running_low: false })}>Ya no lo compramos (se puede reactivar en Artículos)</button>
+      <PlacesDatalist />
     </Sheet>
   );
 }

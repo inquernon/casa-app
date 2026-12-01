@@ -35,6 +35,13 @@ export function Hoy({ onError }: { onError: (m: string) => void }) {
   const pendingToday = MEALS.filter((m) => !logOf(m.id)).map((m) => recipeFor(plan, recipes, day, m.id)).filter((r): r is Recipe => !!r);
   const missing = shortages([...pendingToday, ...nextRecipes].map((r) => r.id), ingredients, items, stock);
 
+  const skip = async (meal: Meal) => {
+    const label = MEALS.find((x) => x.id === meal)?.label.toLowerCase() ?? "";
+    const { error } = await supabase.rpc("prepare_custom", { p_household: household.id, p_date: date, p_meal: meal, p_title: `No hubo ${label}`, p_items: [] });
+    if (error) return onError(errorText(error));
+    await refresh();
+  };
+
   const undo = async (log: MealLog) => {
     const { error } = await supabase.rpc("undo_meal", { p_log: log.id });
     if (error) return onError(errorText(error));
@@ -64,10 +71,25 @@ export function Hoy({ onError }: { onError: (m: string) => void }) {
 
       {MEALS.map((m) => {
         if (m.id === "media_tarde") {
+          const log = logOf(m.id);
+          const none = log?.title.startsWith("No hubo");
           return (
-            <div className="card" key={m.id}>
-              <h3>{m.label}</h3>
-              <p className="small muted">{MEDIA_TARDE}</p>
+            <div className={`card meal ${log ? "done" : ""}`} key={m.id}>
+              <div className="row spread">
+                <h3>{m.label} · opcional</h3>
+                {log && <span className="pill">{none ? "No hubo" : `Comido · ${WHO_LABEL[log.who]}`}</span>}
+              </div>
+              {log && !none ? <b>{log.title}</b> : !log && <p className="small muted">{MEDIA_TARDE}</p>}
+              <div className="row">
+                {log ? (
+                  <button onClick={() => undo(log)}>Deshacer</button>
+                ) : (
+                  <>
+                    <button onClick={() => setOther(m.id)}>Comí algo</button>
+                    <button onClick={() => skip(m.id)}>No hubo</button>
+                  </>
+                )}
+              </div>
             </div>
           );
         }
@@ -77,13 +99,17 @@ export function Hoy({ onError }: { onError: (m: string) => void }) {
         const ing = ingredients.filter((x) => x.recipe_id === r.id);
         const short = new Set(shortages([r.id], ingredients, items, stock).map((s) => s.item.id));
         const key = `${m.id}`;
+        const optional = m.id === "media_manana";
+        const none = log?.title.startsWith("No hubo");
         return (
           <div className={`card meal ${log ? "done" : ""}`} key={m.id}>
             <div className="row spread">
-              <h3>{m.label}{r.minutes ? ` · ${r.minutes} min` : ""}</h3>
-              {log ? <span className="pill">Preparado · {WHO_LABEL[log.who]}</span> : short.size > 0 && <span className="pill warn">Faltan {short.size}</span>}
+              <h3>{m.label}{optional ? " · opcional" : ""}{r.minutes ? ` · ${r.minutes} min` : ""}</h3>
+              {log ? <span className="pill">{none ? "No hubo" : `Preparado · ${WHO_LABEL[log.who]}`}</span> : short.size > 0 && <span className="pill warn">Faltan {short.size}</span>}
             </div>
-            {log && log.title && log.title !== r.name ? (
+            {none ? (
+              <span className="small muted">En el menú estaba: {r.name}</span>
+            ) : log && log.title && log.title !== r.name ? (
               <>
                 <b>{log.title}</b>
                 <span className="small muted">En el menú estaba: {r.name}</span>
@@ -120,6 +146,7 @@ export function Hoy({ onError }: { onError: (m: string) => void }) {
                 <>
                   <button className="primary" onClick={() => setPrep({ meal: m.id, recipe: r })}>Preparé</button>
                   <button onClick={() => setOther(m.id)}>Preparé otra cosa</button>
+                  {optional && <button onClick={() => skip(m.id)}>No hubo</button>}
                 </>
               )}
             </div>
@@ -242,7 +269,7 @@ function OtherSheet({ meal, date, onClose, onError }: { meal: Meal; date: string
   };
 
   return (
-    <Sheet title="Preparé otra cosa" onClose={onClose}>
+    <Sheet title={meal === "media_tarde" ? "¿Qué comiste?" : "Preparé otra cosa"} onClose={onClose}>
       <div className="seg" role="group" aria-label="Qué se preparó">
         <button aria-pressed={mode === "receta"} onClick={() => setMode("receta")}>Otra receta</button>
         <button aria-pressed={mode === "nueva"} onClick={() => setMode("nueva")}>Algo nuevo</button>

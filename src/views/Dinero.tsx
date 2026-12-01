@@ -105,7 +105,7 @@ export function Dinero({ onError }: { onError: (m: string) => void }) {
             </div>
           ))}
         </div>
-        <p className="muted small">Barra verde: ingresos. Barra gris: gastos.</p>
+        <p className="muted small">Barra de color: ingresos. Barra gris: gastos.</p>
       </div>
 
       <div className="card tight">

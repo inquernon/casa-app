@@ -110,7 +110,7 @@ function Shell() {
         {(msg || error) && (
           <div className="banner" role="alert" onClick={() => setMsg(null)}>{msg || error}</div>
         )}
-        {section === "inicio" && <Home onOpen={(s) => go({ section: s, tab })} />}
+        {section === "inicio" && <Home onOpen={(s) => go({ section: s, tab })} onShop={() => go({ section: "cocina", tab: "lista" })} />}
         {section === "dinero" && <Dinero onError={setMsg} />}
         {section === "calendario" && <Calendario onError={setMsg} />}
         {section === "casa" && <Pronto />}

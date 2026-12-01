@@ -239,5 +239,16 @@ select pg_temp.check(not exists (select 1 from items where household_id = :'hh2'
 select pg_temp.check((select i.name from recipe_ingredients ri join recipes r on r.id = ri.recipe_id join items i on i.id = ri.item_id
                       where r.household_id = :'hh2' and r.name = 'Pasta con champiñones y pollo' and i.name like 'Pasta%') = 'Pasta corta', 'la pasta con pollo usa pasta corta');
 
+-- 18. (0008) Lista editable y comidas opcionales
+set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+update items set skip_until = '2099-01-01' where household_id = :'hh2' and name = 'Arroz';
+insert into purchases (household_id, item_id, name, grp, qty, unit, price, place)
+  select household_id, id, name, grp, 500, unit, 3000, 'D1' from items where household_id = :'hh2' and name = 'Arroz';
+select save_trip(:'hh2') is not null as saved8 \gset
+select pg_temp.check((select skip_until is null and not running_low from items where household_id = :'hh2' and name = 'Arroz'), 'comprar limpia "quitado de la lista"');
+select prepare_custom(:'hh2', '2026-12-02', 'media_tarde', 'No hubo media tarde', '[]'::jsonb) as log8 \gset
+select pg_temp.check(exists (select 1 from meal_logs where id = :'log8'), '"No hubo" queda registrado en la comida');
+select pg_temp.check(not exists (select 1 from house_log where ref_id = :'log8'), '"No hubo" no aparece en el registro de la casa');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS DE BASE DE DATOS PASARON'

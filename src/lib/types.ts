@@ -38,6 +38,8 @@ export interface Item {
   pocket: Pocket;
   /** Alguien lo marcó como "se está acabando" */
   running_low: boolean;
+  /** "Quitado de este mercado": no vuelve a la lista hasta esta fecha (incluida) */
+  skip_until: string | null;
   place: string;
   note: string;
   min_stock: number;

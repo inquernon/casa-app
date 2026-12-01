@@ -4,7 +4,7 @@ import type { Item, Purchase } from "../types";
 
 const item = (id: string, over: Partial<Item> = {}): Item => ({
   id, household_id: "h", name: id, grp: "Despensa", unit: "unidad", buy_qty: 1, buy_label: "", every_days: 15, pocket: "mercado",
-  running_low: false, place: "D1", note: "", min_stock: 0, sort: 1, active: true, ...over,
+  running_low: false, skip_until: null, place: "D1", note: "", min_stock: 0, sort: 1, active: true, ...over,
 });
 let n = 0;
 const buy = (item_id: string | null, purchased_on: string, over: Partial<Purchase> = {}): Purchase => ({
@@ -13,6 +13,19 @@ const buy = (item_id: string | null, purchased_on: string, over: Partial<Purchas
 });
 const TODAY = "2026-11-25";
 const ids = (xs: { id: string }[]) => xs.map((x) => x.id).sort();
+
+describe("quitar de este mercado", () => {
+  it("lo saca de la lista hasta la fecha y luego vuelve", () => {
+    const i = item("leche", { skip_until: "2026-12-01" });
+    expect(buildList([i], [], new Map(), TODAY).toBuy).toHaveLength(0);
+    expect(buildList([i], [], new Map(), TODAY).skipped(i)).toBe("2026-12-01");
+    expect(buildList([i], [], new Map(), "2026-12-02").toBuy).toHaveLength(1);
+  });
+  it("si alguien lo pide a mano, vuelve aunque esté quitado", () => {
+    const i = item("leche", { skip_until: "2026-12-01", running_low: true });
+    expect(buildList([i], [], new Map(), TODAY).toBuy).toHaveLength(1);
+  });
+});
 
 describe("lista de mercado por frecuencia", () => {
   it("con frecuencia y sin compras: entra como 'nunca'", () => {

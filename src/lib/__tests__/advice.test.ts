@@ -5,7 +5,7 @@ import type { Household, Item, Movement, Purchase } from "../types";
 const hh: Household = { id: "h", name: "Casa", invite_code: "x", budget_food: 850000, budget_pets: 120000, menu_start: "2026-11-12" };
 const item = (id: string, over: Partial<Item> = {}): Item => ({
   id, household_id: "h", name: id, grp: "Despensa", unit: "unidad", buy_qty: 1, buy_label: "", every_days: 30, pocket: "mercado",
-  running_low: false, place: "D1", note: "", min_stock: 0, sort: 1, active: true, ...over,
+  running_low: false, skip_until: null, place: "D1", note: "", min_stock: 0, sort: 1, active: true, ...over,
 });
 let n = 0;
 const buy = (item_id: string, over: Partial<Purchase> = {}): Purchase => ({

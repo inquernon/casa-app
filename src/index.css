@@ -1,24 +1,58 @@
 :root {
-  /* Layout: una columna para el celular en la tienda; resumen arriba, lista agrupada abajo, pestañas fijas al pie.
-     Paleta única oscura (pedida el 27 nov 2026). Contraste de texto ≥ 4.5:1 sobre --bg y --surface. */
-  --bg: #0b0f0d;
-  --surface: #151b18;
-  --ink: #e8eee9;
-  --muted: #9aa79f;
-  --line: #27312c;
-  --accent: #5cc48c;
-  --accent-soft: #17291f;
-  --warn: #f0a648;
-  --warn-soft: #33250f;
-  --bad: #ff8a80;
-  --done: #6d7a72;
+  /* Layout: una columna; en el celular, pensado para usarse en la tienda. En computador, letra y controles más grandes.
+     Paleta terrosa (papel, tinta, terracota). Modo claro y oscuro; el texto cumple contraste ≥ 4.5:1 en los dos. */
+  --bg: #F4F1EA;
+  --surface: #FFFDF9;
+  --ink: #23211D;
+  --muted: #6A6458;
+  --line: #DDD6C8;
+  --accent: #9C4A22;
+  --accent-soft: #F3E2D6;
+  --on-accent: #FFFFFF;
+  --warn: #835400;
+  --warn-soft: #F6E9C9;
+  --bad: #A8321E;
+  --done: #8C8579;
   --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
   --font-body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #1A1714;
+  --surface: #24201C;
+  --ink: #EEE8DE;
+  --muted: #ADA496;
+  --line: #3A342D;
+  --accent: #E3945F;
+  --accent-soft: #3D2A1E;
+  --on-accent: #1A1714;
+  --warn: #E5B45C;
+  --warn-soft: #3A2E17;
+  --bad: #F0897A;
+  --done: #857D72;
   color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1A1714;
+    --surface: #24201C;
+    --ink: #EEE8DE;
+    --muted: #ADA496;
+    --line: #3A342D;
+    --accent: #E3945F;
+    --accent-soft: #3D2A1E;
+    --on-accent: #1A1714;
+    --warn: #E5B45C;
+    --warn-soft: #3A2E17;
+    --bad: #F0897A;
+    --done: #857D72;
+    color-scheme: dark;
+  }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-body { background: var(--bg); color: var(--ink); font: 16px/1.45 var(--font-body); }
+html { font-size: 100%; }
+body { background: var(--bg); color: var(--ink); font: 1rem/1.45 var(--font-body); }
 main { max-width: 720px; margin: 0 auto; padding: 16px 16px 96px; display: grid; gap: 16px; }
 h1, h2, h3 { font-family: var(--font-display); margin: 0; text-wrap: balance; }
 h1 { font-size: 1.6rem; font-weight: 800; }
@@ -31,7 +65,7 @@ h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: 
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .spread { justify-content: space-between; }
 button, .btn { font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 10px 14px; cursor: pointer; min-height: 44px; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #0b1a11; font-weight: 700; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
 button.danger { color: var(--bad); }
 button.link { border: none; background: none; color: var(--accent); padding: 6px 4px; min-height: 0; font-weight: 700; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -127,7 +161,7 @@ nav.tabs button { font-size: .76rem; padding: 0 2px; }
 /* Selector segmentado */
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; min-height: 40px; padding: 6px 10px; font-size: .85rem; }
-.seg button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 /* Sugerencias */
 .advice { display: grid; gap: 4px; padding: 12px 0; border-top: 1px solid var(--line); justify-items: start; }
 .advice:first-of-type { border-top: 0; }
@@ -185,3 +219,22 @@ nav.tabs button { font-size: .68rem; }
 .logrow { padding: 4px 0; }
 ol.small { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 @media (min-width: 600px) { .calcell { min-height: 84px; } .chip { font-size: .7rem; } }
+
+/* Computador: todo un poco más grande y más ancho */
+@media (min-width: 900px) {
+  html { font-size: 118.75%; }
+  main { max-width: 960px; padding: 24px 32px 110px; gap: 20px; }
+  button, .btn, input, select { min-height: 48px; }
+  .home { gap: 18px; }
+  .tile-btn { min-height: 200px; padding: 24px; }
+  .calcell { min-height: 104px; }
+  .chip { font-size: .72rem; }
+  nav.tabs button { font-size: .8rem; min-height: 64px; }
+}
+@media (min-width: 1400px) { html { font-size: 131.25%; } main { max-width: 1120px; } }
+.addlist { display: grid; gap: 4px; max-height: 50vh; overflow-y: auto; }
+.addlist button { display: flex; justify-content: space-between; gap: 8px; text-align: left; }
+/* Voy a mercar */
+button.shop { display: grid; gap: 2px; justify-items: start; text-align: left; padding: 18px 20px; min-height: 76px; border-radius: 14px; }
+button.shop b { font-family: var(--font-display); font-size: 1.35rem; }
+button.shop span { font-size: .9rem; font-weight: 400; opacity: .9; }
