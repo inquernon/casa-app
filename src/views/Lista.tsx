@@ -2,8 +2,9 @@ import { useState } from "react";
 import { useData } from "../lib/store";
 import { supabase } from "../lib/supabase";
 import { GROUPS, groupIndex, pocketForGroup, type Item, type Purchase, type Unit } from "../lib/types";
-import { buildList, REASON_LABEL } from "../lib/listLogic";
-import { addDays, errorText, fmtDate, fmtQty, money, parseMoney, parseQty, todayCO, unitLabel } from "../lib/util";
+import { buildList, REASON_LABEL, spentByPocket } from "../lib/listLogic";
+import { menuNeeds, prioritize, type Priority } from "../lib/priority";
+import { addDays, errorText, fmtDate, fmtQty, money, monthOf, parseMoney, parseQty, todayCO, unitLabel } from "../lib/util";
 import { PlacesDatalist, Sheet, Switch } from "../components/Sheet";
 import { BudgetCard } from "../components/BudgetCard";
 import { MoveSheet } from "../components/MoveSheet";
@@ -15,10 +16,10 @@ type BuyTarget = {
   extraUnit?: Unit;
   existing?: Purchase;
 };
-type GroupBy = "tienda" | "grupo";
+type GroupBy = "tienda" | "grupo" | "prioridad";
 
 export function Lista({ onError }: { onError: (msg: string | null) => void }) {
-  const { items, purchases, stock, refresh, household } = useData();
+  const { items, purchases, stock, refresh, household, plan, recipes, ingredients, mealLogs } = useData();
   const [buy, setBuy] = useState<BuyTarget | null>(null);
   const [consume, setConsume] = useState<Item | null>(null);
   const [extraOpen, setExtraOpen] = useState<string | null>(null);
@@ -37,6 +38,13 @@ export function Lista({ onError }: { onError: (msg: string | null) => void }) {
   const today = todayCO();
   const { pending, pendingByItem, extras, toBuy, reason, upToDate, whenOut, remaining, nextDue, lastBought, pendingTotal, lastPlace, skipped } =
     buildList(items, purchases, stock, today);
+
+  // Orden sugerido: tiempo (menú, agotado, atraso) y valor (esencial y barato primero, hasta donde alcance)
+  const month = monthOf(today);
+  const spent = spentByPocket(purchases, month.start, month.end);
+  const left = { mercado: (Number(household.budget_food) || 0) - spent.mercado, mascotas: (Number(household.budget_pets) || 0) - spent.mascotas };
+  const needs = menuNeeds(plan, recipes, ingredients, items, stock, household.menu_start, today, mealLogs);
+  const order = prioritize(toBuy.filter((i) => !pendingByItem.has(i.id)), reason, lastBought, nextDue, needs, left, today);
 
   function changeGroupBy(g: GroupBy) {
     setGroupBy(g);
@@ -72,16 +80,16 @@ export function Lista({ onError }: { onError: (msg: string | null) => void }) {
     i ? setBuy({ item: i, existing: pend }) : pend && setBuy({ item: null, existing: pend, extraName: pend.name, extraGrp: pend.grp, extraUnit: pend.unit });
 
   /** Fila para comprar: interruptor, nombre, cantidad sugerida, motivo y lugar */
-  const buyRow = (i: Item | null, pend: Purchase | undefined) => {
+  const buyRow = (i: Item | null, pend: Purchase | undefined, p?: Priority, n?: number) => {
     const name = i?.name ?? pend?.name ?? "";
     const why = i ? reason(i) : null;
-    const note = !i ? "extra" : why && why !== "marcado" ? REASON_LABEL[why] : i.every_days ? `cada ${i.every_days} días` : "";
+    const note = p ? p.why : !i ? "extra" : why && why !== "marcado" ? REASON_LABEL[why] : i.every_days ? `cada ${i.every_days} días` : "";
     const place = pend ? pend.place : i?.place;
     return (
       <div className={`lrow ${pend ? "done" : ""}`} key={i?.id ?? pend?.id}>
         <Switch checked={!!pend} label={`Comprado: ${name}`} onChange={(on) => (on ? i && setBuy({ item: i }) : pend && unmark(pend))} />
         <button className="info" onClick={() => (i && !pend ? setOptions(i) : openBuy(i, pend))}>
-          <span className="name">{name}</span>
+          <span className="name">{n ? `${n}. ` : ""}{name}</span>
           <br />
           <span className="qty">
             {pend ? fmtQty(pend.qty, pend.unit) : i ? i.buy_label || fmtQty(i.buy_qty, i.unit) : ""}
@@ -89,7 +97,7 @@ export function Lista({ onError }: { onError: (msg: string | null) => void }) {
           </span>
         </button>
         <span className="price num">
-          {pend ? <b>{money(pend.price)}</b> : null}
+          {pend ? <b>{money(pend.price)}</b> : p?.cost != null ? <span className={p.fits ? "muted small" : "small over"}>≈ {money(p.cost)}</span> : null}
           {place ? <span className={`place ${pend ? "" : "suggested"}`}>{place}</span> : null}
         </span>
       </div>
@@ -132,24 +140,71 @@ export function Lista({ onError }: { onError: (msg: string | null) => void }) {
     <>
       <BudgetCard />
 
+      {pending.length > 0 && (
+        <div className="savebar">
+          <div className="card row spread">
+            <span>
+              <b className="num">{money(pendingTotal)}</b>
+              <br />
+              <span className="muted small">{pending.length} artículo{pending.length === 1 ? "" : "s"} en este mercado</span>
+            </span>
+            <button className="primary" disabled={saving} onClick={() => setConfirmSave(true)}>
+              {saving ? "Guardando…" : "Guardar mercado"}
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="row spread">
         <span className="muted small">{remaining} por comprar</span>
         <div className="row">
           <div className="seg" role="group" aria-label="Agrupar la lista">
             <button aria-pressed={groupBy === "tienda"} onClick={() => changeGroupBy("tienda")}>Por tienda</button>
             <button aria-pressed={groupBy === "grupo"} onClick={() => changeGroupBy("grupo")}>Por grupo</button>
+            <button aria-pressed={groupBy === "prioridad"} onClick={() => changeGroupBy("prioridad")}>Primero</button>
           </div>
           <button className="primary" onClick={() => setAddOpen(true)}>+ Agregar</button>
         </div>
       </div>
 
-      {sections.map((sec) => (
+      {groupBy !== "prioridad" && order.length > 0 && (
+        <div className="card tight first">
+          <div className="row spread">
+            <h3>Compra primero</h3>
+            <button className="link" onClick={() => changeGroupBy("prioridad")}>Ver todo en orden</button>
+          </div>
+          {order.slice(0, 5).map((p, k) => (
+            <div className="firstrow small" key={p.item.id}>
+              <b>{k + 1}. {p.item.name}</b>
+              <span className="muted"> · {p.why}{p.cost != null ? ` · ≈ ${money(p.cost)}` : ""}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {groupBy === "prioridad" && (
+        <div className="card tight">
+          <h3>En este orden</h3>
+          <p className="muted small">
+            Primero lo que pide el menú en los próximos días, después lo que se acabó y lo más atrasado. Si dos cosas son igual de urgentes, va primero la comida base y la más barata.
+            Quedan {money(Math.max(0, left.mercado))} del presupuesto de comida y aseo; lo marcado en rojo ya no alcanzaría.
+          </p>
+          {order.map((p, k) => buyRow(p.item, undefined, p, k + 1))}
+          {pending.length > 0 && <h3 style={{ marginTop: 12 }}>Ya en el carrito</h3>}
+          {pending.map((x) => buyRow(items.find((i) => i.id === x.item_id) ?? null, x))}
+          {order.some((p) => p.fits === false) && (
+            <p className="small">Si no alcanza: dejen para el próximo mercado lo marcado en rojo, empezando por el final de la lista.</p>
+          )}
+        </div>
+      )}
+
+      {groupBy !== "prioridad" && sections.map((sec) => (
         <div className="card tight" key={sec}>
           <h3>{sec}</h3>
           {rows.filter((r) => r.key === sec).sort(sortRows).map((r) => buyRow(r.i, r.pend))}
         </div>
       ))}
-      {!rows.length && <div className="card"><p className="muted">No hay nada por comprar ahora.</p></div>}
+      {groupBy !== "prioridad" && !rows.length && <div className="card"><p className="muted">No hay nada por comprar ahora.</p></div>}
 
       {upToDate.length > 0 && (
         <details className="card">
@@ -167,20 +222,6 @@ export function Lista({ onError }: { onError: (msg: string | null) => void }) {
         </details>
       )}
 
-      {pending.length > 0 && (
-        <div className="savebar">
-          <div className="card row spread">
-            <span>
-              <b className="num">{money(pendingTotal)}</b>
-              <br />
-              <span className="muted small">{pending.length} artículo{pending.length === 1 ? "" : "s"} en este mercado</span>
-            </span>
-            <button className="primary" disabled={saving} onClick={() => setConfirmSave(true)}>
-              {saving ? "Guardando…" : "Guardar mercado"}
-            </button>
-          </div>
-        </div>
-      )}
 
       {buy && <BuySheet target={buy} lastPlace={lastPlace} onClose={() => setBuy(null)} />}
       {consume && <MoveSheet item={consume} mode="consumo" current={stock.get(consume.id) ?? 0} onClose={() => setConsume(null)} />}

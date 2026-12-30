@@ -95,15 +95,31 @@ function Shell() {
     window.scrollTo(0, 0);
   };
   const { section, tab } = route;
-  const title = section === "inicio" ? "Casa" : SECTIONS.find((s) => s.id === section)!.label;
+  const tabLabel = TABS.find((t) => t.id === tab)?.label;
+  const title = section === "inicio" ? "Casa" : section === "cocina" ? `Cocina · ${tabLabel}` : SECTIONS.find((s) => s.id === section)!.label;
+  const [menu, setMenu] = useState(false);
+  const nav = (r: Route) => {
+    setMenu(false);
+    go(r);
+  };
+
+  // Cerrar el menú con Escape
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menu]);
 
   return (
     <>
-      <main className={section === "cocina" ? "" : "nonav"}>
-        <header className="row spread">
-          <div className="row">
-            {section !== "inicio" && <button className="link" onClick={() => go({ section: "inicio", tab })} aria-label="Volver al inicio">‹ Inicio</button>}
-            <h1>{title}</h1>
+      <main>
+        <header className="row spread topbar">
+          <div className="row" style={{ flexWrap: "nowrap", minWidth: 0 }}>
+            <button className="burger" onClick={() => setMenu(true)} aria-label="Abrir menú" aria-expanded={menu} aria-controls="menu">
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+            </button>
+            <h1 className="title">{title}</h1>
           </div>
           <span className={`pill ${error ? "warn" : ""}`}>{error ? "Error" : loading ? "Cargando…" : "Al día"}</span>
         </header>
@@ -126,12 +142,24 @@ function Shell() {
           </>
         )}
       </main>
-      {section === "cocina" && (
-        <nav className="tabs" aria-label="Secciones de la cocina">
-          {TABS.map((t) => (
-            <button key={t.id} aria-current={tab === t.id ? "page" : undefined} onClick={() => go({ section: "cocina", tab: t.id })}>{t.label}</button>
-          ))}
-        </nav>
+      {menu && (
+        <div className="drawer-bg" onClick={() => setMenu(false)}>
+          <nav id="menu" className="drawer" aria-label="Menú" onClick={(e) => e.stopPropagation()}>
+            <div className="row spread">
+              <b>Menú</b>
+              <button className="link" onClick={() => setMenu(false)} aria-label="Cerrar menú">Cerrar</button>
+            </div>
+            <button className="shop-link primary" onClick={() => nav({ section: "cocina", tab: "lista" })}>Voy a mercar</button>
+            <button aria-current={section === "inicio" ? "page" : undefined} onClick={() => nav({ section: "inicio", tab })}>Inicio</button>
+            <button aria-current={section === "dinero" ? "page" : undefined} onClick={() => nav({ section: "dinero", tab })}>Dinero</button>
+            <span className="drawer-group">Cocina</span>
+            {TABS.map((t) => (
+              <button key={t.id} className="sub" aria-current={section === "cocina" && tab === t.id ? "page" : undefined} onClick={() => nav({ section: "cocina", tab: t.id })}>{t.label}</button>
+            ))}
+            <button aria-current={section === "calendario" ? "page" : undefined} onClick={() => nav({ section: "calendario", tab })}>Calendario</button>
+            <button aria-current={section === "casa" ? "page" : undefined} onClick={() => nav({ section: "casa", tab })}>Casa</button>
+          </nav>
+        </div>
       )}
     </>
   );
