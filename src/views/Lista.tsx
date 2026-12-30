@@ -5,6 +5,8 @@ import { GROUPS, groupIndex, pocketForGroup, type Item, type Purchase, type Unit
 import { buildList, REASON_LABEL, spentByPocket } from "../lib/listLogic";
 import { menuNeeds, prioritize, type Priority } from "../lib/priority";
 import { matchScore, sameItem, search } from "../lib/search";
+import { QtyInput } from "../components/QtyInput";
+import { initialQty, qtyValue, qtyWarning } from "../lib/qty";
 import { addDays, errorText, fmtDate, fmtQty, money, monthOf, parseMoney, parseQty, todayCO, unitLabel } from "../lib/util";
 import { PlacesDatalist, Sheet, Switch } from "../components/Sheet";
 import { BudgetCard } from "../components/BudgetCard";
@@ -317,17 +319,23 @@ function BuySheet({ target, lastPlace, onClose }: { target: BuyTarget; lastPlace
   const unit: Unit = existing?.unit ?? item?.unit ?? target.extraUnit ?? "unidad";
   const [price, setPrice] = useState(existing ? String(existing.price) : "");
   const [place, setPlace] = useState(existing?.place ?? (lastPlace || item?.place || ""));
-  const [qty, setQty] = useState(String(existing?.qty ?? item?.buy_qty ?? ""));
+  const [qty, setQty] = useState(() => initialQty(unit, existing?.qty ?? item?.buy_qty));
+  const [confirmQty, setConfirmQty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const priceN = parseMoney(price);
-    const qtyN = qty.trim() ? parseQty(qty) : 0;
+    const qtyN = qtyValue(unit, qty);
     if (!Number.isFinite(priceN)) return setErr("Escribe el valor pagado, solo números.");
     if (!place.trim()) return setErr("Escribe el lugar donde lo compraste.");
     if (!Number.isFinite(qtyN) || qtyN < 0) return setErr("La cantidad debe ser un número.");
+    const warn = qtyWarning(unit, qtyN, priceN);
+    if (warn && !confirmQty) {
+      setConfirmQty(true);
+      return setErr(`${warn} Si está bien así, toca otra vez el botón.`);
+    }
     setBusy(true);
     setErr(null);
     const row = { price: priceN, place: place.trim(), qty: qtyN, unit };
@@ -358,10 +366,7 @@ function BuySheet({ target, lastPlace, onClose }: { target: BuyTarget; lastPlace
           Lugar
           <input list="places" autoComplete="off" value={place} onChange={(e) => setPlace(e.target.value)} />
         </label>
-        <label>
-          Cantidad comprada ({unitLabel(unit)})
-          <input type="text" inputMode="decimal" autoComplete="off" value={qty} onChange={(e) => setQty(e.target.value)} />
-        </label>
+        <QtyInput unit={unit} value={qty} onChange={(v) => { setQty(v); setConfirmQty(false); }} />
         <p className="muted small">Fecha: {fmtDate(existing?.purchased_on ?? todayCO())} (se guarda sola)</p>
         {err && <p className="banner" role="alert">{err}</p>}
         <div className="row">
@@ -410,6 +415,9 @@ function ExtraSheet({ initialName, onClose, onNext, onError }: { initialName: st
       await refresh();
       onNext({ item: data as Item });
     } else {
+      // Si ya existe en el catálogo, se usa ese para que la lista sepa que se compró
+      const twin = items.find((i) => sameItem(i.name, name));
+      if (twin && window.confirm(`Ya existe "${twin.name}" en el catálogo. ¿Marcar ese como comprado?`)) return onNext({ item: twin });
       onNext({ item: null, extraName: name.trim(), extraGrp: grp, extraUnit: unit });
     }
   }

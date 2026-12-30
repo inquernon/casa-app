@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useData } from "../lib/store";
-import { fmtDate, money, monthLabel, todayCO, unitPrice } from "../lib/util";
-import { compareByPlace, itemsWithHistory, priceHistory, scorePlaces, tripBars } from "../lib/prices";
+import { fmtDate, fmtQty, money, monthLabel, todayCO, unitPrice } from "../lib/util";
+import { compareByPlace, itemsWithHistory, outliers, priceHistory, scorePlaces, tripBars } from "../lib/prices";
 import type { Purchase } from "../lib/types";
 
 const pct = (x: number) => `${Math.round(x * 100)} %`;
@@ -62,6 +62,8 @@ export function Analisis() {
   const thisMonth = byMonth.get(todayCO().slice(0, 7)) ?? 0;
   const total = ps.reduce((a, x) => a + Number(x.price), 0);
 
+  const bad = outliers(ps);
+  const badList = ps.filter((p) => bad.has(p.id));
   const cmp = compareByPlace(ps);
   const scores = scorePlaces(cmp);
   const cmpPlaces = [...new Set(cmp.flatMap((c) => c.quotes.map((q) => q.place)))].sort((a, b) => a.localeCompare(b, "es"));
@@ -83,6 +85,17 @@ export function Analisis() {
           <div className="tile"><b className="num">{trips.length}</b><span>mercados</span></div>
         </div>
       </div>
+
+      {badList.length > 0 && (
+        <div className="card alert">
+          <h2>Compras para revisar ({badList.length})</h2>
+          <p className="small">Su precio por kilo o litro sale 100 veces más caro que otras compras del mismo artículo: casi seguro la cantidad quedó en g o ml en vez de kg o L. Se dejaron fuera de las comparaciones.</p>
+          {badList.map((p) => (
+            <div className="small" key={p.id}>· <b>{p.name}</b>: {fmtQty(Number(p.qty), p.unit)} por {money(p.price)} en {p.place || "sin lugar"} ({fmtDate(p.purchased_on)})</div>
+          ))}
+          <p className="muted small">Corrígelas en Cocina → Historial: toca la compra y cambia la cantidad (ahora puedes escribirla en kg o L).</p>
+        </div>
+      )}
 
       <div className="card">
         <h2>Dónde conviene comprar</h2>

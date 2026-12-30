@@ -3,7 +3,8 @@ import { useData } from "../lib/store";
 import { supabase } from "../lib/supabase";
 import { GROUPS, groupIndex, pocketForGroup, type Item, type Unit } from "../lib/types";
 import { errorText, fmtQty } from "../lib/util";
-import { duplicateGroups, search } from "../lib/search";
+import { duplicateGroups, matchScore, normalize, sameItem, search } from "../lib/search";
+import { fmtDate } from "../lib/util";
 import { PlacesDatalist, Sheet } from "../components/Sheet";
 
 export function Articulos({ onError }: { onError: (m: string | null) => void }) {
@@ -17,6 +18,30 @@ export function Articulos({ onError }: { onError: (m: string | null) => void }) 
   const uses = (i: Item) => purchases.filter((p) => p.item_id === i.id).length;
   // Se queda el que tiene más compras; a igualdad, el más antiguo en la lista
   const dups = duplicateGroups(sorted, (i) => i.name).map((g) => [...g].sort((a, b) => uses(b) - uses(a) || a.sort - b.sort));
+
+  // Compras "extra" que no quedaron ligadas a un artículo del catálogo, con el artículo que más se parece
+  const loose = (() => {
+    const m = new Map<string, { name: string; ids: string[]; last: string }>();
+    for (const p of purchases) {
+      if (p.item_id) continue;
+      const k = normalize(p.name);
+      const e = m.get(k) ?? { name: p.name, ids: [], last: "" };
+      e.ids.push(p.id);
+      if (p.purchased_on > e.last) e.last = p.purchased_on;
+      m.set(k, e);
+    }
+    return [...m.values()]
+      .map((e) => ({ ...e, item: sorted.find((i) => sameItem(i.name, e.name)) ?? search(sorted, e.name, (i) => i.name).find((i) => matchScore(e.name, i.name) >= 2) }))
+      .filter((e) => e.item);
+  })();
+
+  async function link(itemId: string, ids: string[]) {
+    setMerging(true);
+    const { error } = await supabase.rpc("link_purchases", { p_item: itemId, p_ids: ids });
+    setMerging(false);
+    onError(error ? errorText(error) : null);
+    await refresh();
+  }
 
   async function merge(group: Item[]) {
     const [keep, ...rest] = group;
@@ -87,6 +112,21 @@ export function Articulos({ onError }: { onError: (m: string | null) => void }) 
           <button onClick={() => supabase.auth.signOut()}>Cerrar sesión</button>
         </div>
       </div>
+
+      {loose.length > 0 && (
+        <div className="card alert">
+          <h2>Compras sin ligar ({loose.length})</h2>
+          <p className="muted small">Estas compras se guardaron como "extra", sin el artículo del catálogo. Por eso la lista no sabe que ya se compraron y los vuelve a pedir. Al ligarlas, cuentan como compra del artículo y se suman a la despensa.</p>
+          {loose.map((e) => (
+            <div className="edit-row" key={e.name}>
+              <span className="small">«{e.name}» · {e.ids.length} {e.ids.length === 1 ? "compra" : "compras"}, la última el {fmtDate(e.last)}</span>
+              <div className="row">
+                <button className="primary" disabled={merging} onClick={() => link(e.item!.id, e.ids)}>Ligar a «{e.item!.name}»</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {dups.length > 0 && (
         <div className="card alert">

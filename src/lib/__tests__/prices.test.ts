@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareByPlace, itemsWithHistory, priceHistory, scorePlaces, tripBars } from "../prices";
+import { compareByPlace, itemsWithHistory, outliers, priceHistory, scorePlaces, tripBars } from "../prices";
 import type { Purchase } from "../types";
 
 let n = 0;
@@ -46,5 +46,16 @@ describe("historial de un artículo", () => {
     const ps = [p("x", "D1", 3000, 500, "t1", "2026-12-10"), p("x", "Supermu", 4000, 1000, "t1", "2026-12-01")];
     expect(itemsWithHistory(ps).map((e) => e.key)).toEqual(["x|g"]);
     expect(priceHistory(ps, "x|g").map((h) => [h.place, h.unit])).toEqual([["Supermu", 4000], ["D1", 6000]]);
+  });
+});
+
+describe("cantidades mal escritas", () => {
+  it("deja fuera la compra de 1 ml de leche por $23.200", () => {
+    const bad = p("leche", "Importadora", 23200, 1, "t9", "2026-12-20", "ml");
+    const ps = [p("leche", "D1", 3867, 1000, "t1", "2026-12-01", "ml"), p("leche", "Supermu", 4100, 1000, "t2", "2026-12-10", "ml"), bad];
+    expect([...outliers(ps)]).toEqual([bad.id]);
+    const c = compareByPlace(ps).find((x) => x.name === "leche")!;
+    expect(c.quotes.map((q) => q.place)).toEqual(["D1", "Supermu"]);
+    expect(priceHistory(ps, "leche|ml")).toHaveLength(2);
   });
 });

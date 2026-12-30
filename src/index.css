@@ -273,3 +273,4 @@ tr.clickable:hover td, tr.clickable:focus td { background: var(--accent-soft); }
 .banner.warnbox { background: var(--warn-soft); color: var(--ink); border-color: var(--warn); }
 .lrow .skip { font-size: .78rem; min-height: 32px; padding: 0 4px; color: var(--muted); font-weight: 700; }
 .banner.info-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--accent-soft); color: var(--ink); border-color: var(--accent); }
+.qtyrow { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }

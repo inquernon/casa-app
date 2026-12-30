@@ -275,5 +275,28 @@ exception when others then
   raise notice 'ok: solo la casa corrige sus compras';
 end $$;
 
+-- 20. (0010) Cantidades escritas en kg en artículos de gramos
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+insert into purchases (household_id, item_id, name, grp, qty, unit, price, place)
+  select household_id, id, name, grp, 1, 'g', 3000, 'Minorista' from items where household_id = :'hh' and name = 'Arroz';
+select save_trip(:'hh') as trip10 \gset
+select s.qty as arroz10 from stock s join items i on i.id = s.item_id where i.household_id = :'hh' and i.name = 'Arroz' \gset
+reset role;
+\i migrations/0010_corregir_cantidades.sql
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+select pg_temp.check((select qty from purchases where trip_id = :'trip10') = 1000, '1 g por $3.000 se corrige a 1000 g');
+select pg_temp.check((select s.qty from stock s join items i on i.id = s.item_id where i.household_id = :'hh' and i.name = 'Arroz') = :arroz10 + 999, 'la despensa se ajusta con la corrección');
+
+-- 21. (0011) Ligar compras extra al artículo del catálogo
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+insert into items (household_id, name, grp, unit, every_days) values (:'hh', 'Tarrito rojo', 'Despensa', 'unidad', null) returning id as tarro \gset
+insert into purchases (household_id, item_id, name, grp, qty, unit, price, place) values (:'hh', null, 'tarrito rojo', 'Otro', 1, 'unidad', 9000, 'D1');
+select save_trip(:'hh') as trip11 \gset
+select pg_temp.check(link_purchases(:'tarro', array(select id from purchases where trip_id = :'trip11')) = 1, 'la compra extra se liga al artículo');
+select pg_temp.check((select item_id from purchases where trip_id = :'trip11') = :'tarro', 'la compra queda con el artículo');
+select pg_temp.check((select qty from stock where item_id = :'tarro') = 1, 'ligar suma la compra a la despensa');
+select pg_temp.check(link_purchases(:'tarro', array(select id from purchases where trip_id = :'trip11')) = 0, 'ligar dos veces no duplica');
+
 reset role;
 \echo 'TODAS LAS PRUEBAS DE BASE DE DATOS PASARON'

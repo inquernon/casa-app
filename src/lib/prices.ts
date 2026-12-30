@@ -8,6 +8,26 @@ const median = (xs: number[]) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
+/**
+ * Compras con la cantidad probablemente mal escrita (1 en vez de 1000 g o ml): su precio por kilo o litro
+ * es 100 veces o más el de la compra más barata del mismo artículo. Se dejan fuera de las comparaciones.
+ */
+export function outliers(purchases: Purchase[]): Set<string> {
+  const groups = new Map<string, { id: string; u: number }[]>();
+  for (const p of purchases) {
+    if (!p.trip_id || !(Number(p.qty) > 0) || !(Number(p.price) > 0)) continue;
+    const k = `${keyOf(p)}|${p.unit}`;
+    const u = unitPrice(Number(p.price), Number(p.qty), p.unit)!.value;
+    groups.set(k, [...(groups.get(k) ?? []), { id: p.id, u }]);
+  }
+  const out = new Set<string>();
+  for (const list of groups.values()) {
+    const min = Math.min(...list.map((x) => x.u));
+    for (const x of list) if (x.u >= min * 100) out.add(x.id);
+  }
+  return out;
+}
+
 export interface PlaceQuote {
   place: string;
   /** Precio por kg, L o unidad (mediana de las últimas 3 compras en ese lugar) */
@@ -31,8 +51,10 @@ export interface ItemComparison {
  * Solo entran artículos comprados en al menos 2 lugares con la misma unidad y cantidad registrada.
  */
 export function compareByPlace(purchases: Purchase[]): ItemComparison[] {
+  const bad = outliers(purchases);
   const groups = new Map<string, Purchase[]>();
   for (const p of purchases) {
+    if (bad.has(p.id)) continue;
     if (!p.trip_id || !p.place || !(Number(p.qty) > 0) || !(Number(p.price) > 0)) continue;
     const k = `${keyOf(p)}|${p.unit}`;
     groups.set(k, [...(groups.get(k) ?? []), p]);
@@ -106,8 +128,9 @@ export function tripBars(purchases: Purchase[], trips: { id: string; trip_date: 
 
 /** Historial de precio por unidad de un artículo: una entrada por compra. */
 export function priceHistory(purchases: Purchase[], key: string) {
+  const bad = outliers(purchases);
   return purchases
-    .filter((p) => p.trip_id && `${keyOf(p)}|${p.unit}` === key && Number(p.qty) > 0)
+    .filter((p) => !bad.has(p.id) && p.trip_id && `${keyOf(p)}|${p.unit}` === key && Number(p.qty) > 0)
     .map((p) => ({ id: p.id, date: p.purchased_on, place: p.place || "Sin lugar", unit: unitPrice(Number(p.price), Number(p.qty), p.unit)!.value, price: Number(p.price), qty: Number(p.qty) }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }

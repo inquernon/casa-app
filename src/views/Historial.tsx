@@ -2,7 +2,9 @@ import { useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useData } from "../lib/store";
 import { groupIndex, type Purchase } from "../lib/types";
-import { errorText, fmtDate, fmtQty, money, parseMoney, parseQty, unitLabel } from "../lib/util";
+import { errorText, fmtDate, fmtQty, money, parseMoney } from "../lib/util";
+import { QtyInput } from "../components/QtyInput";
+import { initialQty, qtyValue, qtyWarning } from "../lib/qty";
 import { PlacesDatalist, Sheet } from "../components/Sheet";
 
 export function Historial() {
@@ -46,7 +48,8 @@ export function Historial() {
                 <tbody>
                   {ps.map((x) => (
                     <tr key={x.id} className="clickable" onClick={() => setEdit(x)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setEdit(x)}>
-                      <td>{x.name}<br /><span className="muted small">{fmtQty(x.qty, x.unit)}</span></td>
+                      <td>{x.name}<br /><span className="muted small">{fmtQty(x.qty, x.unit)}</span>
+                        {qtyWarning(x.unit, Number(x.qty), Number(x.price)) && <span className="pill bad" style={{ marginLeft: 6 }}>revisar cantidad</span>}</td>
                       <td>{x.place}</td>
                       <td className="r num">{money(x.price)}</td>
                     </tr>
@@ -66,7 +69,7 @@ export function Historial() {
 function EditPurchase({ p, onClose }: { p: Purchase; onClose: () => void }) {
   const { refresh } = useData();
   const [price, setPrice] = useState(String(Math.round(Number(p.price))));
-  const [qty, setQty] = useState(String(Number(p.qty)));
+  const [qty, setQty] = useState(() => initialQty(p.unit, Number(p.qty)));
   const [place, setPlace] = useState(p.place);
   const [date, setDate] = useState(p.purchased_on);
   const [busy, setBusy] = useState(false);
@@ -75,7 +78,7 @@ function EditPurchase({ p, onClose }: { p: Purchase; onClose: () => void }) {
 
   const save = async () => {
     const priceN = parseMoney(price);
-    const qtyN = qty.trim() ? parseQty(qty) : 0;
+    const qtyN = qtyValue(p.unit, qty);
     if (!Number.isFinite(priceN) || priceN < 0) return setErr("Escribe el valor pagado, solo números.");
     if (!Number.isFinite(qtyN) || qtyN < 0) return setErr("La cantidad debe ser un número.");
     setBusy(true);
@@ -99,10 +102,11 @@ function EditPurchase({ p, onClose }: { p: Purchase; onClose: () => void }) {
     <Sheet title={`Corregir: ${p.name}`} onClose={onClose}>
       <div className="grid2">
         <label>Valor pagado (COP)<input inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
-        <label>Cantidad ({unitLabel(p.unit)})<input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} /></label>
+        <QtyInput unit={p.unit} value={qty} onChange={setQty} label="Cantidad" />
         <label>Lugar<input list="places" value={place} onChange={(e) => setPlace(e.target.value)} /></label>
         <label>Fecha<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
       </div>
+      {qtyWarning(p.unit, qtyValue(p.unit, qty), parseMoney(price)) && <p className="banner warnbox small">{qtyWarning(p.unit, qtyValue(p.unit, qty), parseMoney(price))}</p>}
       {err && <p className="banner" role="alert">{err}</p>}
       <div className="row spread">
         {confirmDel ? (
