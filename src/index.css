@@ -267,3 +267,9 @@ td.best { color: var(--accent); font-weight: 700; }
 .vbar .col i.min { outline: 2px solid var(--ink); outline-offset: -2px; }
 td.nowrap, .tripbar > span:first-child { white-space: nowrap; }
 .lrow .price { display: grid; justify-items: end; gap: 4px; }
+/* Corrección de compras y repetidos */
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td, tr.clickable:focus td { background: var(--accent-soft); }
+.banner.warnbox { background: var(--warn-soft); color: var(--ink); border-color: var(--warn); }
+.lrow .skip { font-size: .78rem; min-height: 32px; padding: 0 4px; color: var(--muted); font-weight: 700; }
+.banner.info-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--accent-soft); color: var(--ink); border-color: var(--accent); }

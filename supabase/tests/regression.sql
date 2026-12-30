@@ -250,5 +250,30 @@ select prepare_custom(:'hh2', '2026-12-02', 'media_tarde', 'No hubo media tarde'
 select pg_temp.check(exists (select 1 from meal_logs where id = :'log8'), '"No hubo" queda registrado en la comida');
 select pg_temp.check(not exists (select 1 from house_log where ref_id = :'log8'), '"No hubo" no aparece en el registro de la casa');
 
+-- 19. (0009) Corregir compras guardadas y unir repetidos (lo corrige Alex; el mercado lo guardó Mariana)
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+select s.qty as arroz0 from stock s join items i on i.id = s.item_id where i.household_id = :'hh' and i.name = 'Arroz' \gset
+select update_purchase((select id from purchases where trip_id = :'trip' and name = 'Arroz'), 2000, 10000, 'D1');
+select pg_temp.check((select total from shopping_trips where id = :'trip') = 34000, 'corregir el valor cambia el total del mercado');
+select pg_temp.check((select s.qty from stock s join items i on i.id = s.item_id where i.household_id = :'hh' and i.name = 'Arroz') = :arroz0 - 500, 'corregir la cantidad ajusta la despensa');
+set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+select pg_temp.check((select amount from money_tx where trip_id = :'trip') = 34000, 'el gasto en Dinero de quien guardó el mercado se corrige');
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+select delete_purchase((select id from purchases where trip_id = :'trip' and name = 'Detergente'));
+select pg_temp.check((select total || '/' || item_count from shopping_trips where id = :'trip') = '19000/2', 'borrar una compra la saca del mercado');
+insert into items (household_id, name, grp, unit) values (:'hh', 'arroz ', 'Harina', 'g') returning id as dup \gset
+insert into stock_movements (household_id, item_id, delta, reason) values (:'hh', :'dup', 100, 'ajuste');
+select merge_items((select id from items where household_id = :'hh' and name = 'Arroz'), :'dup');
+select pg_temp.check(not exists (select 1 from items where id = :'dup'), 'unir borra el repetido');
+select pg_temp.check((select s.qty from stock s join items i on i.id = s.item_id where i.household_id = :'hh' and i.name = 'Arroz') = :arroz0 - 400, 'unir suma la despensa del repetido');
+set request.jwt.claim.sub = '33333333-3333-3333-3333-333333333333';
+do $$ begin
+  perform update_purchase((select id from purchases limit 1), 1, 1, 'X');
+  raise exception 'FALLA: alguien de afuera corrigió una compra';
+exception when others then
+  if sqlerrm like 'FALLA%' then raise; end if;
+  raise notice 'ok: solo la casa corrige sus compras';
+end $$;
+
 reset role;
 \echo 'TODAS LAS PRUEBAS DE BASE DE DATOS PASARON'

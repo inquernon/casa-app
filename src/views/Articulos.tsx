@@ -3,13 +3,37 @@ import { useData } from "../lib/store";
 import { supabase } from "../lib/supabase";
 import { GROUPS, groupIndex, pocketForGroup, type Item, type Unit } from "../lib/types";
 import { errorText, fmtQty } from "../lib/util";
+import { duplicateGroups, search } from "../lib/search";
 import { PlacesDatalist, Sheet } from "../components/Sheet";
 
 export function Articulos({ onError }: { onError: (m: string | null) => void }) {
-  const { household, items, members, userId, refresh } = useData();
+  const { household, items, members, userId, refresh, purchases, stock } = useData();
   const [editing, setEditing] = useState<Partial<Item> | null>(null);
+  const [q, setQ] = useState("");
+  const [merging, setMerging] = useState(false);
   const me = members.find((m) => m.user_id === userId);
-  const list = [...items].sort((a, b) => groupIndex(a.grp) - groupIndex(b.grp) || a.sort - b.sort);
+  const sorted = [...items].sort((a, b) => groupIndex(a.grp) - groupIndex(b.grp) || a.sort - b.sort);
+  const list = q.trim() ? search(sorted, q, (i) => i.name) : sorted;
+  const uses = (i: Item) => purchases.filter((p) => p.item_id === i.id).length;
+  // Se queda el que tiene más compras; a igualdad, el más antiguo en la lista
+  const dups = duplicateGroups(sorted, (i) => i.name).map((g) => [...g].sort((a, b) => uses(b) - uses(a) || a.sort - b.sort));
+
+  async function merge(group: Item[]) {
+    const [keep, ...rest] = group;
+    setMerging(true);
+    for (const d of rest) {
+      const { error } = await supabase.rpc("merge_items", { p_keep: keep.id, p_drop: d.id });
+      if (error) {
+        setMerging(false);
+        onError(errorText(error));
+        await refresh();
+        return;
+      }
+    }
+    setMerging(false);
+    onError(null);
+    await refresh();
+  }
 
   async function updateHousehold(patch: Record<string, unknown>) {
     const { error } = await supabase.from("households").update(patch).eq("id", household.id);
@@ -64,11 +88,33 @@ export function Articulos({ onError }: { onError: (m: string | null) => void }) 
         </div>
       </div>
 
+      {dups.length > 0 && (
+        <div className="card alert">
+          <h2>Posibles repetidos ({dups.length})</h2>
+          <p className="muted small">Al unir, las compras, la despensa y las recetas del repetido pasan al primero, y el repetido se borra. Si no son el mismo artículo, déjalos así.</p>
+          {dups.map((g) => (
+            <div className="edit-row" key={g.map((i) => i.id).join()}>
+              {g.map((i, k) => (
+                <div className="small" key={i.id}>
+                  {k === 0 ? <b>Se queda: {i.name}</b> : <span>Se une: {i.name}</span>}
+                  <span className="muted"> · {i.grp} · {uses(i)} compras · hay {fmtQty(Math.max(0, stock.get(i.id) ?? 0), i.unit)}</span>
+                </div>
+              ))}
+              <div className="row">
+                <button className="primary" disabled={merging} onClick={() => merge(g)}>Unir en «{g[0].name}»</button>
+                {g.length === 2 && <button disabled={merging} onClick={() => merge([g[1], g[0]])}>Mejor dejar «{g[1].name}»</button>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="card">
         <div className="row spread">
           <h2>Artículos de la lista</h2>
           <button onClick={() => setEditing({ grp: "Despensa", unit: "unidad", every_days: 30, buy_qty: 1, active: true })}>+ Nuevo</button>
         </div>
+        <label>Buscar<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ej.: huevo, jabon, mani" /></label>
         {list.map((i) => (
           <div className="edit-row" key={i.id}>
             <div className="row spread">
